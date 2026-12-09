@@ -85,6 +85,8 @@ export interface PieChartTimelineFrame {
 export interface PieChartProps extends ChartPropsBase {
   type: 'pie'
   data: PieChartDatum[]
+  /** Accessible name of the keyboard-operable legend toggle group. */
+  legendLabel?: string
   option?: ChartTooltipOptionExtension & ChartLegendOptionExtension
   timeline?: {
     currentIndex: number

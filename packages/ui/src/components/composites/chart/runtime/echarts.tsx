@@ -14,11 +14,15 @@ interface EchartsProps {
   ariaLabel: string
   className?: string
   hoverLegendSeries?: CartesianChartProps['series']
+  /** When set, the ECharts instance is exposed here while mounted. */
+  chartInstanceRef?: { current: EChartsType | null }
   loading: boolean | undefined
   loadingColor: string
   loadingLabel: string | undefined
   loadingTextColor: string
   onClick?: (params: ChartClickParams) => void
+  /** Fires on every legend selection change with the full selected map. */
+  onLegendSelectionChange?: (selected: Record<string, boolean>) => void
   onTimelineChange?: (currentIndex: number) => void
   option: EChartsCoreOption
   timelineIndex?: number
@@ -28,11 +32,13 @@ export function Echarts({
   ariaLabel,
   className,
   hoverLegendSeries,
+  chartInstanceRef,
   loading = false,
   loadingColor,
   loadingLabel,
   loadingTextColor,
   onClick,
+  onLegendSelectionChange,
   onTimelineChange,
   option,
   timelineIndex
@@ -44,6 +50,8 @@ export function Echarts({
   onClickRef.current = onClick
   const onTimelineChangeRef = useRef(onTimelineChange)
   onTimelineChangeRef.current = onTimelineChange
+  const onLegendSelectionChangeRef = useRef(onLegendSelectionChange)
+  onLegendSelectionChangeRef.current = onLegendSelectionChange
   const timelineIndexRef = useRef(timelineIndex)
   timelineIndexRef.current = timelineIndex
 
@@ -53,6 +61,7 @@ export function Echarts({
 
     const instance = echarts.init(container, undefined, { renderer: 'canvas' })
     instanceRef.current = instance
+    if (chartInstanceRef) chartInstanceRef.current = instance
     const handleClick = (params: {
       componentType?: string
       seriesIndex?: number
@@ -80,8 +89,31 @@ export function Echarts({
         onTimelineChangeRef.current?.(params.currentIndex)
       }
     }
+    // Legend selection changes arrive under a different event name per action:
+    // clicks dispatch legendToggleSelect (legendselectchanged), while the
+    // programmatic select actions have their own events. All carry the
+    // selected map.
+    const LEGEND_SELECT_EVENTS = [
+      'legendselectchanged',
+      'legendselected',
+      'legendunselected',
+      'legendselectall',
+      'legendinverseselect'
+    ]
+    const handleLegendSelection = (params: unknown) => {
+      const handler = onLegendSelectionChangeRef.current
+      if (!handler) return
+      const selected =
+        typeof params === 'object' && params !== null && 'selected' in params
+          ? (params as { selected?: Record<string, boolean> }).selected
+          : undefined
+      if (selected) handler(selected)
+    }
     instance.on?.('click', handleClick)
     instance.on?.('timelinechanged', handleTimelineChanged)
+    for (const event of LEGEND_SELECT_EVENTS) {
+      instance.on?.(event, handleLegendSelection)
+    }
     let hasSized = container.clientWidth > 0 && container.clientHeight > 0
     const resizeObserver = new ResizeObserver(() => {
       if (container.clientWidth === 0 || container.clientHeight === 0) return
@@ -96,9 +128,13 @@ export function Echarts({
     return () => {
       instance.off?.('click', handleClick)
       instance.off?.('timelinechanged', handleTimelineChanged)
+      for (const event of LEGEND_SELECT_EVENTS) {
+        instance.off?.(event, handleLegendSelection)
+      }
       resizeObserver.disconnect()
       instance.dispose()
       instanceRef.current = null
+      if (chartInstanceRef) chartInstanceRef.current = null
     }
   }, [])
 
