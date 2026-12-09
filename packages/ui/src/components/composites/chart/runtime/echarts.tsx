@@ -136,7 +136,7 @@ export function Echarts({
       instanceRef.current = null
       if (chartInstanceRef) chartInstanceRef.current = null
     }
-  }, [])
+  }, [chartInstanceRef])
 
   useEffect(() => {
     if (loading) return
